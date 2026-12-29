@@ -100,6 +100,7 @@ _SENSITIVE = re.compile(
     r"""(?ix)
     (?:authorization|(?:set-)?cookie)\s*:\s*[^\r\n]+
     |(?:https?://|data:image/|\b(?:hf|ghp|sk)[_-])[^\s"']+
+    |[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}
     |(?<!\w)/(?:[^\s"']+)
     |\bbearer\s+\S+
     |(?:--)?\b(?:[\w-]*?(?:token|password|secret|api[_-]?key|credential|cookie|authorization))
@@ -110,3 +111,24 @@ _SENSITIVE = re.compile(
 
 def redact(message: str) -> str:
     return _SENSITIVE.sub("[REDACTED]", message)
+
+
+def safe_diagnostic(payload: object) -> str:
+    """Return deterministic JSON diagnostics with sensitive values redacted."""
+    import json
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {
+                redact(str(key)): "[REDACTED]" if re.search(
+                    r"token|password|secret|api[_-]?key|credential|cookie|authorization",
+                    str(key), re.IGNORECASE
+                ) else clean(item) for key, item in value.items()
+            }
+        if isinstance(value, (list, tuple)):
+            return [clean(item) for item in value]
+        if value is None or isinstance(value, (int, float)):
+            return value
+        return redact(str(value))
+
+    return json.dumps(clean(payload), ensure_ascii=False, sort_keys=True)

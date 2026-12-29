@@ -7,6 +7,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 
+from .profiles import pin_workspace, private_binding, require_binding
 from .storage import opaque_id, private_root
 
 
@@ -30,7 +31,10 @@ def publisher(root):
 
 
 class Inventory:
-    def __init__(self, root):
+    def __init__(self, root, *, binding=None):
+        self.identity = private_binding(root)
+        if binding is not None:
+            require_binding(root, binding)
         self.path = private_root(root) / "inventory.sqlite3"
         with self.transaction() as db:
             db.executescript("""
@@ -54,6 +58,7 @@ class Inventory:
         try:
             with db:
                 db.execute("BEGIN IMMEDIATE")
+                pin_workspace(db, self.path.parent, self.identity)
                 yield db
         finally:
             db.close()

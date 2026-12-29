@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .journal import Journal
-from .profiles import Alias, Fingerprint
+from .profiles import Alias, Fingerprint, pin_workspace, private_binding
 from .storage import opaque_id
 
 
@@ -89,7 +89,9 @@ class Approvals:
     def __init__(self, journal: Journal, clock=time.time):
         self.journal = journal
         self.clock = clock
+        self.identity = private_binding(journal.path.parent)
         with journal.transaction() as db:
+            pin_workspace(db, journal.path.parent, self.identity)
             db.execute("""CREATE TABLE IF NOT EXISTS grants (
                 grant_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, actor TEXT NOT NULL,
                 scope TEXT NOT NULL, issued REAL NOT NULL, revoked REAL)""")
@@ -102,6 +104,9 @@ class Approvals:
                 run_id TEXT PRIMARY KEY, cancelled REAL NOT NULL)""")
 
     def _check(self, db, current, request):
+        pin_workspace(db, self.journal.path.parent, self.identity)
+        if self.identity and current.destination != self.identity[0].destination_id:
+            raise PermissionError("profile unavailable")
         now = self.clock()
         if (
             not math.isfinite(now)
@@ -218,12 +223,14 @@ class Approvals:
             raise PermissionError("submission already reserved") from exc
 
     def revoke(self, db, grant_id):
+        pin_workspace(db, self.journal.path.parent, self.identity)
         db.execute(
             "UPDATE grants SET revoked=? WHERE grant_id=? AND revoked IS NULL",
             (self.clock(), grant_id),
         )
 
     def cancel(self, db, run_id):
+        pin_workspace(db, self.journal.path.parent, self.identity)
         now = self.clock()
         db.execute("INSERT OR IGNORE INTO cancelled_runs VALUES(?,?)", (run_id, now))
         db.execute(

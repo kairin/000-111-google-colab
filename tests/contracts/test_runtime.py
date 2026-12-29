@@ -8,6 +8,8 @@ import pytest
 
 from ideogram_manager.adapters.colab import Colab, parse_sessions, parse_usage
 from ideogram_manager.journal import Journal, ReconciliationRequired
+from ideogram_manager.package_gate import RemoteGate
+from ideogram_manager.privacy import PrivacyProfile
 
 NAME = "ideogram-a1"
 OTHER = "[another] ep-other | Hardware: T4 | Shape: Standard | Variant: GPU"
@@ -58,8 +60,15 @@ class Fake:
 @pytest.fixture
 def runtime(private_root, clock):
     fake = Fake()
+    drive = {}
+    gate = RemoteGate("run", "a1", PrivacyProfile(profile_id="fixture-profile-01", destination_id="fixture-destination", rclone_remote_alias="fixture", config_revision=1),
+        {"runner.py": sha256(b"pass").hexdigest()}, {"runner.py": b"pass"},
+        write_challenge=lambda endpoint, dest, nonce: drive.update({dest:nonce}),
+        read_challenge=drive.get, read_manifest=lambda endpoint,dest:drive["manifest"])
+    drive["manifest"] = gate.manifest
     adapter = Colab(
         Journal(private_root / "db.sqlite"),
+        package_gate=gate,
         invoke=fake,
         clock=clock,
         authorize=lambda *_: True,
@@ -117,7 +126,10 @@ def test_owned_session_roundtrip(runtime, private_root):
     adapter.download("a1", "/content/file", saved, sha256(b"artifact").hexdigest())
     assert saved.read_bytes() == b"artifact"
     calls = [a for a, _ in fake.calls]
-    assert ["colab", "exec", "-s", NAME, "-f", str(runner), "--timeout", "12"] in calls
+    executed = next(call for call in calls if call[1] == "exec")
+    assert executed[:5] == ["colab", "exec", "-s", NAME, "-f"]
+    assert executed[6:] == ["--timeout", "12"]
+    assert Path(executed[5]).name == runner.name and not Path(executed[5]).exists()
     assert ["colab", "drivemount", "-s", NAME, "/content/drive"] in calls
     adapter.stop("a1")
     assert fake.calls[-2][0] == ["colab", "stop", "-s", "ep-1"]
@@ -289,3 +301,33 @@ def test_no_partial_recovery_file(runtime, private_root):
     with pytest.raises(ReconciliationRequired):
         adapter.download("a1", "/content/file", target, "0" * 64)
     assert not target.exists()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_viewer_failure_does_not_change_completion_or_release(private_root, clock, failure):
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from ideogram_manager.api import ORIGIN, create_app
+
+    app = create_app(private_root, "x"*32)
+    journal = app.state.journal
+    run = "b"*32
+    with journal.transaction() as db:
+        db.execute("INSERT INTO runs VALUES (?,1,'{}')", (run,))
+        journal.enqueue(db, run, "validate", {})
+    token = app.state.issue_observer(run, int(time.time())+60)
+    adapter = Colab(journal, invoke=Fake(), clock=clock, authorize=lambda *_: True)
+    adapter.allocate(run, "a1", "L4", clock()+120)
+    claim = journal.claim()
+    if failure:
+        with journal.transaction() as db:
+            db.execute("DROP TABLE observer_grants")
+    with TestClient(app, base_url=ORIGIN) as client:
+        response = client.get("/observe/"+run, headers={"Authorization": "Bearer "+token})
+        assert response.status_code == (503 if failure else 200)
+    assert journal.finish(claim, "succeeded", {})
+    assert journal.operations(run)[0]["state"] == "succeeded"
+    adapter.stop("a1")
+    assert adapter.record("a1")["state"] == "released"

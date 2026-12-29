@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
+from .profiles import pin_workspace, private_binding
 from .storage import redact
 
 
@@ -52,7 +53,9 @@ class Claim:
 class Journal:
     def __init__(self, path: Path | str):
         self.path = Path(path)
+        self.identity = private_binding(self.path.parent)
         with self.transaction() as db:
+            pin_workspace(db, self.path.parent, self.identity)
             db.execute("""CREATE TABLE IF NOT EXISTS operations (
                 operation_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, mode TEXT NOT NULL,
                 payload TEXT NOT NULL, deadline REAL, state TEXT NOT NULL DEFAULT 'queued',
@@ -68,14 +71,20 @@ class Journal:
                 receipt_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, body TEXT NOT NULL
             )""")
 
+    def check_profile(self):
+        if self.identity != private_binding(self.path.parent):
+            raise PermissionError("profile unavailable")
+
     @contextmanager
     def transaction(self, *, write=True):
+        self.check_profile()
         db = sqlite3.connect(self.path, timeout=5)
         try:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             with db:
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                self.check_profile()
                 yield db
         finally:
             db.close()

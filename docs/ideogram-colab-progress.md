@@ -1,5 +1,7 @@
 # Ideogram Colab progress
 
+The proposed [agent-operated Colab batch](colab-execution-plan.md) includes an optional read-only live view and [per-original image evidence](colab-image-dataset.md). Hosted launch remains disabled.
+
 ## Verified runs
 
 The original notebook mounted Drive and cloned ComfyUI. The T4 ran ComfyUI 0.48.0 with Python 3.13.18 and PyTorch 2.14.1 with CUDA 13.0. The Cloudflare test confirmed HTTPS, API responses, a WebSocket upgrade and all 22 nodes checked for the initial workflow. The expected weights were absent. The original notebook used wget for optional public model files and did not invoke Hugging Face CLI authentication.

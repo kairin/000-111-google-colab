@@ -266,3 +266,86 @@ def reconcile(snapshot: dict, observations: dict, *, now=None) -> dict:
             "complete" if len(result["verified"]) == len(items) else "reconciled"
         )
     return result
+
+
+def inspect_resume(snapshot, *, discover, refresh, clock=time.time, rebuild=None):
+    """Rediscover an owned attempt without creating a session or submitting work.
+
+    discover receives a copy of the saved scope with a fresh inspection ID and
+    returns matching session observations. refresh reads already-issued grants
+    only. The optional worker rebuild must enforce the supplied original deadline.
+    Browser previews never supply it. A restart requires a second inspection.
+    """
+    from copy import deepcopy
+    from secrets import token_hex
+
+    def hold(reason):
+        return {
+            "state": "hold",
+            "held": {"run": reason},
+            "ready": [],
+            "active": [],
+            "verified": [],
+            "rebuild": [],
+        }
+
+    try:
+        saved = deepcopy(snapshot)
+        if (
+            not isinstance(saved, dict)
+            or not _has_valid_optional_identity(saved)
+            or not all(
+                _text(saved.get(k))
+                for k in (
+                    "run_id",
+                    "attempt_id",
+                    "endpoint",
+                    "plan_digest",
+                    "kernel_id",
+                )
+            )
+            or type(saved.get("revision")) is not int
+        ):
+            return hold("invalid_snapshot")
+        for inspection in range(2):
+            saved["inspection_id"] = token_hex(16)
+            matches = discover(deepcopy(saved))
+            if not isinstance(matches, list) or len(matches) != 1:
+                return hold("ambiguous_session")
+            observed = deepcopy(matches[0])
+            if (
+                not isinstance(observed, dict)
+                or not _matches(
+                    saved, observed, (*_IDENTITY, "inspection_id", "endpoint")
+                )
+                or observed.get("session_state") != "active"
+                or not _text(observed.get("kernel_id"))
+                or observed.get("readiness") != "verified"
+            ):
+                return hold("refresh_session_and_readiness")
+            observed["grants"] = refresh(deepcopy(saved), deepcopy(observed))
+            now = clock()
+            result = reconcile(saved, observed, now=now)
+            if not result["rebuild"]:
+                return result
+            if inspection or rebuild is None:
+                result["held"]["run"] = "rebuild_kernel"
+                result["ready"] = []
+                result["state"] = "hold"
+                return result
+            if (
+                not result["held"]
+                or set(result["held"].values()) != {"rebuild_kernel"}
+                or result["active"]
+            ):
+                return result
+            # A changed kernel must not mask authorization failures or uncertain jobs.
+            candidate = saved | {"kernel_id": observed["kernel_id"]}
+            allowed = reconcile(candidate, observed, now=clock())
+            if allowed["held"] or not allowed["ready"]:
+                return allowed
+            if rebuild(deepcopy(candidate), tuple(result["rebuild"])) is not True:
+                return hold("rebuild_failed")
+            saved = candidate
+    except Exception:  # noqa: BLE001 - private adapter errors must not reach diagnostics
+        return hold("inspection_unavailable")

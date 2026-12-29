@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Delivery recovery</title>
+<style>body{font:1rem system-ui;margin:8vh auto;max-width:48rem;padding:1rem}input,button{padding:.6rem}pre{white-space:pre-wrap}</style>
+<h1>Delivery recovery</h1>
+<p>Pending files retry through the local worker. Review unrecovered files before releasing a runtime. Refreshing this view never starts generation.</p>
+<form><label>Run ID <input required pattern="[a-z0-9]{32}"></label>
+<label>Local token <input type="password" required autocomplete="off"></label>
+<button>Check delivery and preview resume</button></form>
+<pre aria-live="polite"></pre>
+<script>
+document.querySelector("form").onsubmit=async event=>{
+ event.preventDefault()
+ const [run,token]=event.target.elements, out=document.querySelector("pre")
+ const id=run.value,headers={Authorization:"Bearer "+token.value}
+ token.value=""
+ try {
+ const response=await fetch("/v1/runs/"+id+"/recovery",{headers,cache:"no-store"})
+ if(!response.ok){out.textContent="Refresh your local credentials and run ID.";return}
+ const delivery=await response.json()
+ out.textContent=JSON.stringify(delivery,null,2)
+ const preview=await fetch("/v1/runs/"+id+"/resume-preview",{headers,cache:"no-store"})
+ if(!preview.ok){out.textContent+="\nResume inspection unavailable.";return}
+ const state=await preview.json()
+ out.textContent+="\n\nResume preview — "+state.state+"\nVerified "+state.verified+" · Active "+state.active+" · Ready "+state.ready+" · Held "+state.held
+ if(state.reasons.length)out.textContent+="\nReview before retrying — "+state.reasons.join(", ").replaceAll("_"," ")
+ }catch{out.textContent="Manager unavailable."}
+}
+</script></html>

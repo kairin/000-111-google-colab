@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import notebook
 from .adapters.comfyui import SelectionHold
-from .profiles import digest
+from .profiles import digest, require_binding
 from .storage import atomic_write, private_root, safe_child
 
 NOTEBOOK = Path(__file__).resolve().parents[1] / "notebooks/ideogram.ipynb"
@@ -20,6 +20,7 @@ def _generated(root, path, run_id, attempt_id, role):
         "role": role,
         "name": f"{attempt_id}-{role}",
         "revision": fingerprint,
+        "schema": "generated-v1",
         "source": path.relative_to(root).as_posix(),
         "size": len(data),
         "sha256": fingerprint,
@@ -122,7 +123,14 @@ def _prepare(root, out, config, params, result, payload, ctx, proof_settings):
         raise ValueError("Incomplete registration")
     ctx.check_cancelled()
     ctx.emit({"chapter": "local_image", "state": "started"})
+    if "release_digest" in manifest or "parity" in manifest:
+        if not manifest.get("parity"):
+            raise ValueError("Registered release requires parity evidence")
+        proof_settings["parity"] = deepcopy(manifest["parity"])
     proof = prove(proof_settings, out)
+    if "parity" in manifest:
+        parity = manifest["parity"] | {"object_info": proof.pop("observed_schema")}
+        manifest = manifest | {"parity": parity}
     if proof["state"] not in ("verified", "deferred"):
         raise ValueError("Unverified local image")
     if proof.get("input_bindings_verified") != [
@@ -153,6 +161,8 @@ def _prepare(root, out, config, params, result, payload, ctx, proof_settings):
         _generated(root, path, ctx.run_id, ctx.operation_id, role)
         for path, role in [(graph_file, "workflow"), (out / copy["output"], "notebook")]
     ]
+    for item in files:
+        item["compatibility"] = manifest.get("compatibility")
     ctx.check_cancelled()
     ctx.emit({"chapter": "staging", "state": "started"})
     staged = stage(
@@ -165,6 +175,8 @@ def _prepare(root, out, config, params, result, payload, ctx, proof_settings):
             "attempt_id": ctx.operation_id,
         },
     )
+    if staged["planned_downloads"]:
+        raise ValueError("Acquire all dependencies locally before launch")
     _verify_staged_bindings(staged, proof_settings["input_bindings"])
     pending = set(result["pending_checks"]) - {
         "drive",
@@ -232,6 +244,9 @@ def local_handlers(root: Path, registrations: dict):
         out = private_root(safe_child(root, f"runs/{ctx.run_id}/{ctx.operation_id}"))
         try:
             settings = proof_config(config, params["seed"]) if proof else None
+            if proof:
+                manifest = config["manifest"]
+                require_binding(root, manifest.get("binding"), destination=manifest["drive_root"])
             result = notebook.execute_local(
                 NOTEBOOK,
                 params,

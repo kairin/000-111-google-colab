@@ -195,6 +195,18 @@ def prove(config: dict, out: Path) -> dict:
         ) as client:
             catalog = client.get("/object_info").raise_for_status().json()
             outputs = _validate_graph(graph, catalog)
+            observed = {}
+            if "parity" in config:
+                from ..releases import check_parity
+
+                parity = config["parity"]
+                if set(parity["outputs"]) != outputs:
+                    raise ValueError("Incomplete release outputs")
+                check_parity(parity, graph, catalog)
+                observed["observed_schema"] = {
+                    node["class_type"]: catalog[node["class_type"]]
+                    for node in graph.values()
+                }
             verified_inputs = _verify_input_bindings(
                 client, graph, config.get("input_bindings")
             )
@@ -204,6 +216,7 @@ def prove(config: dict, out: Path) -> dict:
             if type(capacity) is not int or capacity < 0 or not device["name"]:
                 raise ValueError("Invalid capacity measurement")
             evidence = {
+                **observed,
                 "device": device["name"],
                 "vram_total": capacity,
                 "required_vram_bytes": required,

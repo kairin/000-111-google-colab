@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Offline batch rehearsal</title>
+<style>body{font:1rem system-ui;max-width:46rem;margin:8vh auto;padding:1rem;color:#183546}input,button{font:inherit;padding:.65rem}pre{white-space:pre-wrap;background:#edf4f5;padding:1rem}</style>
+<h1>Offline batch rehearsal</h1>
+<p>Run the local notebook and simulate one preview, one variant and two follow-ups. The local worker must be running. Paid execution is disabled.</p>
+<form><label>Local token <input required type="password" autocomplete="off"></label>
+<button>Refresh</button> <button value="run">Run rehearsal</button></form>
+<pre aria-live="polite">Waiting for local login</pre>
+<script>
+document.querySelector("form").onsubmit=async e=>{
+ e.preventDefault()
+ const field=e.target.elements[0],out=document.querySelector("pre")
+ const headers={Authorization:"Bearer "+field.value}
+ async function read(path,method="GET"){
+  const r=await fetch("/v1/"+path,{method,headers,cache:"no-store"})
+  if(!r.ok)throw Error()
+  return r.json()
+ }
+ try{
+  if(e.submitter?.value==="run"){
+   headers["x-csrf-token"]=(await read("session")).csrf
+   await read("rehearsal","POST")
+  }
+  const report=await read("rehearsal"),op=report.operation,job=op?.result?.job
+  out.textContent=[report.scope,"Worker  "+(op?.state??"idle"),"Simulated execution  "+(job?.execution??"pending"),"Delivery  "+(job?.delivery??"pending"),"Verified files  "+(job?.recovery?.verified?.length??0),"Session release  "+(job?.release??"pending"),"Hold  "+(job?.reason??"none")].join("\n")
+ }catch{field.value="";out.textContent="Check the local token and use a fixture workspace."}
+}
+</script></html>

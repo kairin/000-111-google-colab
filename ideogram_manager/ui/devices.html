@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Distributed · Local review</title>
+<style>
+body{background:#f4f6f8;color:#16293e;font:16px/1.5 system-ui;margin:5vh auto;max-width:980px;padding:0 4vw}
+article{background:white;border:1px solid #ccd5dd;border-radius:12px;margin:1em 0;padding:1em;overflow-wrap:anywhere}
+h1{margin-bottom:0}h2{font-size:1.1em;margin:0}input,textarea,button{font:inherit;padding:.55em;border:1px solid #bfccd7;border-radius:6px}
+button{cursor:pointer;background:#146a61;color:white;margin:.4em}textarea{display:block;width:93%}
+</style>
+<a href="/">Local preparation</a><h1>Home Distributed</h1>
+<p>Review held images before generation. Corrections return to preparation for a fresh approval check.</p>
+<form id="login"><label>Manager token <input type="password" id="token" required autocomplete="off"></label><button>Connect</button></form>
+<button hidden id="refresh">Refresh queue</button><p role="status" id="notice"></p><main></main>
+<script>
+const el=id=>document.getElementById(id),main=document.querySelector('main')
+let auth='',csrf=''
+async function request(path,body){
+ const headers={'Authorization':'Bearer '+auth}
+ if(body)Object.assign(headers,{'X-CSRF-Token':csrf,'Content-Type':'application/json'})
+ const r=await fetch('/v1/'+path,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined})
+ if(!r.ok)throw Error('Check your credentials and refresh before reviewing again.')
+ return r.json()
+}
+async function load(){
+ main.replaceChildren()
+ try{
+ csrf=(await request('session')).csrf
+ const rows=await request('devices')
+ el('notice').textContent=rows.length+' images'
+ el('refresh').hidden=false
+ for(const r of rows){
+ const card=document.createElement('article');main.append(card)
+ function add(tag,text){const node=document.createElement(tag);node.textContent=text;card.append(node);return node}
+ add('h2',r.run+' / '+r.item+' · '+r.state)
+ for(const [role,v] of Object.entries(r.devices))add('p',role+' · '+v.device+' · '+v.available_bytes+' bytes available')
+ if(r.reason)add('p',r.reason)
+ if(r.state!=='held'||!['low confidence','conflicting plans'].includes(r.reason))continue
+ add('p','Plan confidence '+r.confidence)
+ const box=add('textarea',r.caption);box.setAttribute('aria-label','Corrected caption')
+ for(const title of ['Approve correction','Cancel image']){
+ add('button',title).onclick=async()=>{try{
+ await request('devices/review',{run:r.run,item:r.item,snapshot:r.snapshot,correction:title==='Cancel image'?null:box.value})
+ await load()
+ }catch(e){el('notice').textContent=e.message}}
+ }
+ }
+ }catch(e){el('notice').textContent=e.message}
+}
+el('login').onsubmit=e=>{e.preventDefault();auth=el('token').value;el('token').value='';load()}
+el('refresh').onclick=load
+</script></html>

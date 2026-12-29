@@ -14,9 +14,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException
 
+from .batch_view import register_batch
+from .devices import register_devices
 from .inventory import Inventory
 from .journal import Journal
-from .profiles import RunProfile, digest
+from .observer import register as register_observer
+from .profiles import RunProfile, digest, private_binding, require_binding
 from .storage import private_root
 
 ORIGIN = "http://127.0.0.1:8765"
@@ -105,6 +108,7 @@ def create_app(
     *,
     input_sets=("fixture-a",),
     registrations=None,
+    resume_inspection=None,
     devices=("local", "colab-l4", "spark", "rtx5090"),
 ):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{32,128}", token):
@@ -124,14 +128,41 @@ def create_app(
             key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, status INTEGER NOT NULL,
             response TEXT NOT NULL)""")
 
+        db.execute("""CREATE TABLE IF NOT EXISTS observer_grants (
+            digest TEXT PRIMARY KEY, run_id TEXT, revision INTEGER, expires INTEGER)""")
+
+    def check_workspace():
+        journal.check_profile()
+        if private_binding(root) != inventory.identity:
+            raise PermissionError("profile changed")
+
+        if registrations:
+            for registration in registrations.values():
+                manifest = registration.get("manifest", {})
+                require_binding(root, manifest.get("binding"),
+                                destination=manifest.get("drive_root"))
+
+
+    observe = register_observer(app, journal, check_workspace)
+
     @app.middleware("http")
     async def protect(request: Request, call_next):
         h = request.headers
         if h.get("host") != ORIGIN.split("//")[1] or h.get("origin", ORIGIN) != ORIGIN:
             return problem(403, "invalid_origin")
-        if request.method == "GET" and request.url.path == "/":
+        try:
+            check_workspace()
+        except PermissionError:
+            return problem(403, "profile_required")
+        if request.url.path.startswith("/observe"):
+            try:
+                return observe(request)
+            except sqlite3.Error:
+                return problem(503, "observer_unavailable")
+        shells = {"/batch": "batch.html", "/": "readiness.html", "/devices": "devices.html", "/recovery": "recovery.html"}
+        if request.method == "GET" and request.url.path in shells:
             return FileResponse(
-                Path(__file__).parent / "ui" / "readiness.html",
+                Path(__file__).parent / "ui" / shells[request.url.path],
                 headers={
                     "Cache-Control": "no-store",
                     "X-Frame-Options": "DENY",
@@ -154,6 +185,9 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
+    register_devices(app, journal)
+    register_batch(app, journal, problem)
+
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
         return problem(422, "invalid_request")
@@ -161,6 +195,10 @@ def create_app(
     @app.exception_handler(HTTPException)
     async def missing(request, exc):
         return problem(exc.status_code, "request_rejected")
+
+    @app.exception_handler(PermissionError)
+    async def profile_denied(request, exc):
+        return problem(403, "profile_required")
 
     @app.exception_handler(sqlite3.Error)
     async def unavailable(request, exc):
@@ -197,6 +235,53 @@ def create_app(
         if not row:
             raise HTTPException(404)
         return row
+
+    @app.get("/v1/runs/{run_id}/resume-preview")
+    def resume_preview(run_id: str):
+        """Read-only preview. The browser supplies neither evidence nor grants."""
+        from .resume import inspect_resume
+
+        run = lookup(run_id)
+        unavailable = {"state": "hold", "reasons": ["inspection_unavailable"],
+                       "verified": 0, "active": 0, "ready": 0, "held": 1}
+        try:
+            if resume_inspection is None:
+                return unavailable
+            snapshot = resume_inspection.snapshot(run_id)
+            if snapshot["run_id"] != run_id or snapshot["revision"] != run["revision"]:
+                return unavailable
+            result = inspect_resume(
+                snapshot, discover=resume_inspection.discover,
+                refresh=resume_inspection.refresh, clock=resume_inspection.clock,
+            )
+            check_workspace()
+            if lookup(run_id)["revision"] != run["revision"]:
+                return unavailable
+        except Exception:  # noqa: BLE001 - suppress private inspection details
+            return unavailable
+        return {
+            "state": result["state"], "reasons": sorted(set(result["held"].values())),
+            **{key: len(result[key]) for key in ("verified", "active", "ready", "held")},
+        }
+
+    @app.get("/v1/runs/{run_id}/recovery")
+    def recovery(run_id: str):
+        lookup(run_id)
+        with journal.transaction(write=False) as db:
+            rows = []
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery'").fetchone():
+                rows = db.execute(
+                    "SELECT destination,state FROM recovery WHERE run=? ORDER BY destination",
+                    (run_id,),
+                ).fetchall()
+        return {
+            "verified": sum(r["state"] == "verified" for r in rows),
+            "pending": [r["destination"] for r in rows if r["state"] == "pending"],
+            "unrecovered": [r["destination"] for r in rows if r["state"] == "unrecovered"],
+            "action": "review" if any(r["state"] == "unrecovered" for r in rows)
+            else "local_retry" if any(r["state"] == "pending" for r in rows)
+            else "verified" if rows else "inspect",
+        }
 
     @app.get("/v1/runs")
     def history():
