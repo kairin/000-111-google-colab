@@ -95,6 +95,14 @@ def test_real_prepare_boundary(private_root, proof_state, monkeypatch):
             "drive_root": "ideogram:Ideogram",
         },
     }
+
+    from ideogram_manager.storage import atomic_write
+
+    binding = {"profile_id": "p"*16, "destination_id": "d"*16,
+                   "rclone_remote_alias": "ideogram", "config_revision": 1}
+    config["manifest"]["binding"] = binding
+    atomic_write(private_root / "privacy-profile.json", json.dumps(
+        {"binding": binding, "drive_root": "ideogram:Ideogram"}).encode())
     events = []
     ctx = SimpleNamespace(
         journal=Journal(private_root / "journal.sqlite"),

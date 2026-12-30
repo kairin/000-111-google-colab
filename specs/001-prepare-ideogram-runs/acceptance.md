@@ -27,3 +27,27 @@ find ideogram_manager tools tests -name '*.py' -type f -print0 | sort -z | xargs
 ## Remaining boundaries
 
 Tests used synthetic storage, inputs, clocks and CLI responses. No real Drive writes, GPU inference, Spark transmission, provider download or paid session was requested. Independent managers using separate local workspaces do not share a publisher lock. Preflight cannot freeze a ComfyUI input folder controlled by another process. Live deadline enforcement, Spark provenance, uncertain delivery, cross-device receipts and hosted recovery still require separate integration evidence. Keep paid controls disabled.
+
+## Integrated offline rehearsal
+
+On 2026-12-18 the local suite passed 667 tests with two live checks deselected and one Starlette test-client deprecation warning. Reproduce from the repository root with the locked environment.
+
+~~~bash
+.venv/bin/python -B -m pytest tests -p no:cacheprovider -q --tb=short
+ruff check ideogram_manager tests tools
+git diff --check
+~~~
+
+The shared workspace baseline passed for tracked files. The explicit Ruff and pytest runs included new files. The prior Phase 9 fingerprint describes the earlier checkpoint only.
+
+The [operator rehearsal](../../docs/manager-operations.md#rehearse-a-complete-batch-offline) uses Papermill and nbclient locally. The first run recorded one synthetic allocation, two initial items, two follow-ups, four verified fixture outputs, their inventory and a confirmed simulated stop. Replay returned the same outcome and zero allocations. A lost launch response prevented another launch. Held delivery and unknown release remained distinguishable on replay. A separate inspection reconciled seven verified items and submitted exactly the thirteen remaining prompts once.
+
+| Scope | Evidence and limits |
+|---|---|
+| Privacy and profiles | Synthetic canaries, isolated export and 20 two-way access cases. Only fixture accounts and local files were used. |
+| Staging and parity | Cold, unchanged and changed transfers, independent byte readback, protected aliases, no runtime downloads and VM-only resolution. Reviewed source and model changes invalidate dependent evidence. Rollback preserves active attempts. |
+| Runtime and recovery | Fake CLI and clock, dual mount challenges, synthetic calculation, verified output recovery, offline retry, bounded keep-alive and release. The observer ran in process. |
+| Home Distributed | Six-item scheduling, limits, held decisions, cache dependencies and fresh encoding fallback. No physical device performance conclusion. |
+| Dataset and evaluation | Synthetic intake, restart, sealed evidence, permission withdrawal, split isolation and nine comparison rows per eligible fixture region. Placement and donor identity are evaluated separately. |
+
+T033 retains the hosted notebook guard. T044 has a simulated trial protocol and an explicitly skipped live entrypoint. T075 needs real private HTTPS deployment evidence. T077 needs actual credential-separated transport and release review. The offline checks do not establish publication clearance, real Drive persistence, CLI account readiness, GPU computation, Spark placement, the four-arm benchmark or real-image quality. The synthetic workflow uses injected services and fixed approvals. Production paid execution remains disabled.

@@ -11,12 +11,17 @@ from .storage import atomic_write, private_root, safe_child
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("serve", "worker", "once"))
+    parser.add_argument("command", choices=("serve", "worker", "once", "rehearse"))
     parser.add_argument(
         "--root", type=Path, default=Path.home() / ".local/share/ideogram-manager"
     )
     args = parser.parse_args()
     root = private_root(args.root)
+    if args.command == "rehearse":
+        from .terminal import rehearse
+
+        print(json.dumps(rehearse(root, full=True), sort_keys=True))
+        return
     registry = safe_child(root, "inputs.json")
     registrations = json.loads(registry.read_text()) if registry.exists() else {}
     if args.command == "serve":
@@ -37,13 +42,21 @@ def main():
             app, host="127.0.0.1", port=8765, proxy_headers=False, access_log=False
         )
     else:
+        from .adapters.rclone import Rclone
         from .journal import Journal
         from .local import local_handlers
-        from .worker import Worker
+        from .profiles import private_binding
+        from .recovery import Recovery
+        from .worker import Worker, rehearsal_handler
 
-        worker = Worker(
-            Journal(root / "manager.sqlite"), local_handlers(root, registrations)
-        )
+        journal = Journal(root / "manager.sqlite")
+        identity = private_binding(root)
+        recovery = None
+        if identity:
+            binding, remote = identity
+            recovery = Recovery(journal, Rclone(remote, workspace=root, binding=binding))
+        handlers = dict(local_handlers(root, registrations), rehearse=rehearsal_handler)
+        worker = Worker(journal, handlers, recovery=recovery)
         if args.command == "once":
             worker.run_once()
         else:

@@ -1,6 +1,12 @@
 # Tasks: Prepare and run Ideogram batches
 
+The proposed [agent-operated Colab batch](../../docs/colab-execution-plan.md) includes an optional read-only live view and [per-original image evidence](../../docs/colab-image-dataset.md). Hosted launch remains disabled.
+
 **Input** [Specification](spec.md), [plan](plan.md), [research](research.md), [data model](data-model.md), [manager contract](contracts/manager.md), [runtime contract](contracts/runtime.md) and [validation guide](quickstart.md).
+
+## Offline checkpoint · 2026-12-18
+
+The [integration record](acceptance.md#integrated-offline-rehearsal) defines the scope of checked work. T031–T037 and T074 use synthetic session, computation and authorization evidence only. T032 follows the current local-only acquisition policy. T060 and T076 cover the offline matrix. Actual hosted, hardware, identity and quality acceptance remains pending. T033, T044, T075 and T077 retain the outstanding integration boundaries.
 
 ## Format and path conventions
 
@@ -61,23 +67,23 @@ Paths start at the repository root. Field citations use the exact labels in the 
 
 ### Tests for User Story 2
 
-- [ ] T024 [P] [US2] Add approval, review, cancellation, release and file-list contract cases in tests/contracts/test_controls.py including wrong scope, policy expiry and stale consent.
-- [ ] T025 [P] [US2] Exercise CLI parsing, false mounts, wrong accelerators, ambiguous allocation, lost connection, silence timeout, budget limits and targeted release in tests/contracts/test_runtime.py using redacted fixtures.
-- [ ] T026 [P] [US2] Simulate late follow-ups, out-of-scope children, duplicate paths, missing provider files, keep-alive and independent Drive readback in tests/acceptance/test_batch.py.
+- [X] T024 [P] [US2] Add approval, review, cancellation, release and file-list contract cases in tests/contracts/test_controls.py including wrong scope, policy expiry and stale consent.
+- [X] T025 [P] [US2] Exercise CLI parsing, false mounts, wrong accelerators, ambiguous allocation, lost connection, silence timeout, budget limits and targeted release in tests/contracts/test_runtime.py using redacted fixtures.
+- [X] T026 [P] [US2] Simulate late follow-ups, out-of-scope children, duplicate paths, missing provider files, keep-alive and independent Drive readback in tests/acceptance/test_batch.py.
 
 ### Implementation for User Story 2
 
-- [ ] T027 [P] [US2] Implement grant creation, scope checks before submission, policy evaluation, cancellation and original-move safeguards in ideogram_manager/approvals.py. See [data-model.md](data-model.md) for `Approval.grant_id`, `Approval.run revision`, `Approval.action`, `Approval.plan digest`, `Approval.actor`, `Approval.policy or explicit decision`, `Approval.count`, `Approval.budget`, `Approval.expiry`, `Approval.revocation`.
-- [ ] T028 [P] [US2] Implement session intent, endpoint ownership, allocation, mount, upload, exec, status, usage, logs, download and confirmed targeted stop in ideogram_manager/adapters/colab.py per contracts/runtime.md. See [data-model.md](data-model.md) for `Session.attempt_id`, `Session.run`, `Session.unique CLI name`, `Session.endpoint`, `Session.observed accelerator`, `Session.started time`, `Session.deadline`, `Session.last observation`, `Session.release evidence`.
-- [ ] T029 [P] [US2] Implement task identity, recursive child creation, transactional parent settlement, counters and producer closure in ideogram_manager/queue.py. See [data-model.md](data-model.md) for `Item.item_id`, `Item.run`, `Item.parent`, `Item.normalized source and references`, `Item.selection`, `Item.edit`, `Item.variant`, `Item.seed`, `Item.task key`, `Item.state`, `Item.lease`, `Item.prompt ID`.
-- [ ] T030 [P] [US2] Implement a closed-file ledger, unique iteration paths, writer registration, version snapshots, root rescans and space-pressure pauses in ideogram_manager/files.py. See [data-model.md](data-model.md) for `File.file_id`, `File.run`, `File.task or chapter`, `File.attempt`, `File.relative path`, `File.revision`, `File.size`, `File.SHA-256`, `File.VM copy`, `File.Drive ID`, `File.local recovery path`, `File.delivery status`.
-- [ ] T031 [US2] Implement immediate pre-allocation inventory refresh, runtime GPU computation, model and schema checks and an independent Drive write probe in ideogram_manager/preflight.py.
-- [ ] T032 [US2] Implement the ComfyUI resource node adapter in ideogram_manager/adapters/resources.py to resolve moved assets, refresh the run copy’s aliases and verify approved missing downloads before loading.
+- [X] T027 [P] [US2] Implement grant creation, scope checks before submission, policy evaluation, cancellation and original-move safeguards in ideogram_manager/approvals.py. See [data-model.md](data-model.md) for `Approval.grant_id`, `Approval.run revision`, `Approval.action`, `Approval.plan digest`, `Approval.actor`, `Approval.policy or explicit decision`, `Approval.count`, `Approval.budget`, `Approval.expiry`, `Approval.revocation`.
+- [X] T028 [P] [US2] Implement session intent, endpoint ownership, allocation, mount, upload, exec, status, usage, logs, download and confirmed targeted stop in ideogram_manager/adapters/colab.py per contracts/runtime.md. See [data-model.md](data-model.md) for `Session.attempt_id`, `Session.run`, `Session.unique CLI name`, `Session.endpoint`, `Session.observed accelerator`, `Session.started time`, `Session.deadline`, `Session.last observation`, `Session.release evidence`.
+- [X] T029 [P] [US2] Implement task identity, recursive child creation, transactional parent settlement, counters and producer closure in ideogram_manager/queue.py. See [data-model.md](data-model.md) for `Item.item_id`, `Item.run`, `Item.parent`, `Item.normalized source and references`, `Item.selection`, `Item.edit`, `Item.variant`, `Item.seed`, `Item.task key`, `Item.state`, `Item.lease`, `Item.prompt ID`.
+- [X] T030 [P] [US2] Implement a closed-file ledger, unique iteration paths, writer registration, version snapshots, root rescans and space-pressure pauses in ideogram_manager/files.py. See [data-model.md](data-model.md) for `File.file_id`, `File.run`, `File.task or chapter`, `File.attempt`, `File.relative path`, `File.revision`, `File.size`, `File.SHA-256`, `File.VM copy`, `File.Drive ID`, `File.local recovery path`, `File.delivery status`.
+- [X] T031 [US2] Implement immediate pre-allocation inventory refresh, runtime GPU computation, model and schema checks and an independent Drive write probe in ideogram_manager/preflight.py.
+- [X] T032 [US2] Implement the ComfyUI resource node adapter in ideogram_manager/adapters/resources.py to resolve moved assets, refresh the run copy’s aliases and verify approved missing downloads before loading.
 - [ ] T033 [US2] Implement the reviewed single-namespace runner in ideogram_manager/runtime_runner.py, replacing the hosted hold via tools/build_ideogram.py and notebooks/ideogram.ipynb. Verify runner and package digests, execute chapters, emit remote events and preserve partial evidence without home inference calls.
-- [ ] T034 [US2] Implement prompt submission, preview review, approved variant dispatch and follow-up processing in ideogram_manager/batch.py with durable submission intent, budget checks and a final producer barrier.
-- [ ] T035 [US2] Implement continuous Drive persistence, independent verification of every closed revision, manifest sealing, recovery-copy retention and pending-delivery status in ideogram_manager/delivery.py.
-- [ ] T036 [US2] Enforce separate worker and runner deadlines, recovery reserve, release after reconciliation, keep-alive override and unknown-release alerts in ideogram_manager/lifecycle.py and ideogram_manager/runtime_runner.py.
-- [ ] T037 [US2] Wire Execute and batch controls in ideogram_manager/worker.py and ideogram_manager/api.py. Display grant scope, remote evidence, file delivery and release separately in ideogram_manager/ui/batch.html. Keep paid execution disabled until recovery acceptance.
+- [X] T034 [US2] Implement prompt submission, preview review, approved variant dispatch and follow-up processing in ideogram_manager/batch.py with durable submission intent, budget checks and a final producer barrier.
+- [X] T035 [US2] Implement continuous Drive persistence, independent verification of every closed revision, manifest sealing, recovery-copy retention and pending-delivery status in ideogram_manager/delivery.py.
+- [X] T036 [US2] Enforce separate worker and runner deadlines, recovery reserve, release after reconciliation, keep-alive override and unknown-release alerts in ideogram_manager/lifecycle.py and ideogram_manager/runtime_runner.py.
+- [X] T037 [US2] Wire Execute and batch controls in ideogram_manager/worker.py and ideogram_manager/api.py. Display grant scope, remote evidence, file delivery and release separately in ideogram_manager/ui/batch.html. Keep paid execution disabled until recovery acceptance.
 
 **Independent test · SC-002 and SC-007** Run T024–T026 against simulated sessions. Prove separate preview and batch approval, two initial and two late tasks, zero downloads for fully staged assets, all revisions readable after release and no unrelated stop. Live proof follows US3.
 
@@ -88,14 +94,14 @@ Paths start at the repository root. Field citations use the exact labels in the 
 ### Tests for User Story 3
 
 - [X] T038 [P] [US3] Specify Resume rejection and reconciliation for stale evidence, ambiguous prompts, restarted kernels and duplicate callbacks in tests/contracts/test_resume.py.
-- [ ] T039 [P] [US3] Simulate seven completed items out of twenty, two failed Drive writes out of three, local failure, budget expiry and delayed re-upload in tests/acceptance/test_recovery.py.
+- [X] T039 [P] [US3] Simulate seven completed items out of twenty, two failed Drive writes out of three, local failure, budget expiry and delayed re-upload in tests/acceptance/test_recovery.py.
 
 ### Implementation for User Story 3
 
-- [ ] T040 [P] [US3] Implement session rediscovery, prompt-history comparison, approval refresh, receipt reconciliation and transient state reconstruction in ideogram_manager/resume.py. Hold unknown jobs before resubmission.
-- [ ] T041 [P] [US3] Implement CLI recovery of the inventory and only unverified files, independent local verification, durable retries and unrecovered-file alerts in ideogram_manager/recovery.py.
-- [ ] T042 [US3] Integrate fallback before release in ideogram_manager/lifecycle.py and resume the local delivery queue after restart in ideogram_manager/worker.py without GPU allocation.
-- [ ] T043 [US3] Expose Resume and reconciliation results in ideogram_manager/api.py and ideogram_manager/ui/recovery.html including exact pending destinations, verified counts and safe review actions.
+- [X] T040 [P] [US3] Implement session rediscovery, prompt-history comparison, approval refresh, receipt reconciliation and transient state reconstruction in ideogram_manager/resume.py. Hold unknown jobs before resubmission.
+- [X] T041 [P] [US3] Implement CLI recovery of the inventory and only unverified files, independent local verification, durable retries and unrecovered-file alerts in ideogram_manager/recovery.py.
+- [X] T042 [US3] Integrate fallback before release in ideogram_manager/lifecycle.py and resume the local delivery queue after restart in ideogram_manager/worker.py without GPU allocation.
+- [X] T043 [US3] Expose Resume and reconciliation results in ideogram_manager/api.py and ideogram_manager/ui/recovery.html including exact pending destinations, verified counts and safe review actions.
 - [ ] T044 [US3] Add the opt-in isolated Drive and hosted acceptance harness in tests/acceptance/test_hosted.py. Gate real execution on passing offline targeting and recovery checks plus explicit per-run grants. Follow specs/001-prepare-ideogram-runs/quickstart.md for the authorized preview, batch and post-release readback.
 
 **Independent test · SC-003 and SC-007** Replay T038–T039 from saved evidence. Require thirteen new submissions, exactly two local recoveries and no paid retry. Record hosted acceptance separately as pending until explicitly authorized.
@@ -107,15 +113,15 @@ Paths start at the repository root. Field citations use the exact labels in the 
 ### Tests for User Story 4
 
 - [X] T045 [P] [US4] Specify independent vision and encoder discovery, stale observations, private routing and disconnect behavior in tests/contracts/test_devices.py.
-- [ ] T046 [P] [US4] Cover six images, limits one and three, invalid bounds, held jobs, memory fallback and restart accounting in tests/acceptance/test_overlap.py.
+- [X] T046 [P] [US4] Cover six images, limits one and three, invalid bounds, held jobs, memory fallback and restart accounting in tests/acceptance/test_overlap.py.
 
 ### Implementation for User Story 4
 
 - [X] T047 [P] [US4] Implement private service capability checks, observed model validation and capacity reporting in ideogram_manager/adapters/spark.py. See [data-model.md](data-model.md) for `Device.device_id`, `Device.private alias`, `Device.role`, `Device.observed hardware`, `Device.model revisions`, `Device.available memory`, `Device.auth status`, `Device.last check`.
-- [ ] T048 [P] [US4] Implement versioned visual-plan and encoding records, confidence and disagreement holds and operator corrections in ideogram_manager/preparation.py. See [data-model.md](data-model.md) for `Preparation.record_id`, `Preparation.type`, `Preparation.dependency digest`, `Preparation.producing device`, `Preparation.confidence`, `Preparation.artifact hashes`, `Preparation.compatibility verdict`.
-- [ ] T049 [US4] Implement bounded reservations, default three, restart reconciliation, serial fallback and sampling-graph encoding in ideogram_manager/lookahead.py following [data-model.md](data-model.md#transitions) lookahead transitions. Keep segmentation and decoding on the generation host.
-- [ ] T050 [US4] Integrate Home Distributed in ideogram_manager/worker.py and ideogram_manager/ui/devices.html with review decisions, observed placement, resource use and pause reasons.
-- [ ] T051 [US4] Add matched sequential and overlapping trial reports in tools/benchmark_home.py with per-stage timing, idle time, transfer, peak memory, cold and warm results, failures and output review.
+- [X] T048 [P] [US4] Implement versioned visual-plan and encoding records, confidence and disagreement holds and operator corrections in ideogram_manager/preparation.py. See [data-model.md](data-model.md) for `Preparation.record_id`, `Preparation.type`, `Preparation.dependency digest`, `Preparation.producing device`, `Preparation.confidence`, `Preparation.artifact hashes`, `Preparation.compatibility verdict`.
+- [X] T049 [US4] Implement bounded reservations, default three, restart reconciliation, serial fallback and sampling-graph encoding in ideogram_manager/lookahead.py following [data-model.md](data-model.md#transitions) lookahead transitions. Keep segmentation and decoding on the generation host.
+- [X] T050 [US4] Integrate Home Distributed in ideogram_manager/worker.py and ideogram_manager/ui/devices.html with review decisions, observed placement, resource use and pause reasons.
+- [X] T051 [US4] Add matched sequential and overlapping trial reports in tools/benchmark_home.py with per-stage timing, idle time, transfer, peak memory, cold and warm results, failures and output review.
 
 **Independent test · SC-004 and SC-006** Run T045–T046 with fake clocks. On available hardware record three matched trials per mode and confirm image two starts preparation before image one finishes. Require an independent operator to resolve a hold without developer help.
 
@@ -126,22 +132,22 @@ Paths start at the repository root. Field citations use the exact labels in the 
 ### Tests for User Story 5
 
 - [X] T052 [P] [US5] Specify manifest, receipt and artifact compatibility failures in tests/contracts/test_precomputed.py including incomplete packages, corrupted bytes and wrong encoder revisions.
-- [ ] T053 [P] [US5] Exercise independent seed, caption, source, planner and encoder changes plus damaged records and numerical rejection in tests/acceptance/test_reuse.py.
+- [X] T053 [P] [US5] Exercise independent seed, caption, source, planner and encoder changes plus damaged records and numerical rejection in tests/acceptance/test_reuse.py.
 
 ### Implementation for User Story 5
 
-- [ ] T054 [P] [US5] Implement separate dependency keys and verified cache lookup in ideogram_manager/cache.py using [data-model.md](data-model.md#identity-and-invalidation) for Preparation.dependency digest and Preparation.artifact hashes.
+- [X] T054 [P] [US5] Implement separate dependency keys and verified cache lookup in ideogram_manager/cache.py using [data-model.md](data-model.md#identity-and-invalidation) for Preparation.dependency digest and Preparation.artifact hashes.
 - [X] T055 [P] [US5] Implement tensor metadata, finite-value and elementwise comparisons plus fixed-seed review evidence in ideogram_manager/compatibility.py following research.md and [data-model.md](data-model.md) for Preparation.compatibility verdict.
 - [X] T056 [US5] Export and validate sealed precomputed packages in ideogram_manager/packages.py, rejecting missing receipts and incompatible destination capabilities before sampling.
-- [ ] T057 [US5] Wire approved reuse into ideogram_manager/lookahead.py and ideogram_manager/runtime_runner.py with fresh in-graph encoding when advance reuse is disabled. Display reasons in ideogram_manager/ui/devices.html.
+- [X] T057 [US5] Wire approved reuse into ideogram_manager/lookahead.py and ideogram_manager/runtime_runner.py with fresh in-graph encoding when advance reuse is disabled. Display reasons in ideogram_manager/ui/devices.html.
 
 **Independent test · SC-005** Run T052–T053 with stored tensors and home services disconnected. Verify all five invalidation outcomes and zero acceptance of corrupted artifacts. Require numerical and visual proof on the target workflow before enabling advance encoding.
 
 ## Phase 8: Polish and cross-cutting concerns
 
-- [ ] T058 [P] Add cross-story privacy and redaction checks for profiles, notebooks, logs, reports and provider failures in tests/contracts/test_privacy.py using synthetic canaries.
-- [ ] T059 [P] Document operator setup, anticipated charges, recovery, troubleshooting and independent release confirmation in README.md and docs/manager-operations.md.
-- [ ] T060 Run the shared baseline and full offline matrix from specs/001-prepare-ideogram-runs/quickstart.md. Record sanitized results, skipped hardware checks and separate live evidence status in specs/001-prepare-ideogram-runs/acceptance.md.
+- [X] T058 [P] Add cross-story privacy and redaction checks for profiles, notebooks, logs, reports and provider failures in tests/contracts/test_privacy.py using synthetic canaries.
+- [X] T059 [P] Document operator setup, anticipated charges, recovery, troubleshooting and independent release confirmation in README.md and docs/manager-operations.md.
+- [X] T060 Run the shared baseline and full offline matrix from specs/001-prepare-ideogram-runs/quickstart.md. Record sanitized results, skipped hardware checks and separate live evidence status in specs/001-prepare-ideogram-runs/acceptance.md.
 
 **Checkpoint** Every claim has evidence for its environment. No private run artifacts enter Git.
 
@@ -189,3 +195,16 @@ Deliver T001–T023 first as the local MVP. Demonstrate a private prepared noteb
 - [X] T068 [US1] Surface stale readiness without changing historical results in ideogram_manager/api.py and ideogram_manager/ui/readiness.html. Verify invalidated and missing evidence in tests/contracts/test_local_runs.py (R1).
 
 - [X] T069 [P] [US2] Check session expiration boundaries, repeated elapsed observations and restart with fake clocks in tests/contracts/test_controls.py, tests/contracts/test_runtime.py and tests/contracts/test_resume.py (R2).
+
+## Proposed follow-up after design review, 2026-12-17
+
+These extensions preserve the original acceptance gates. Judges review changes together and pause only dependent work.
+
+- [X] T070 [Owner: release] Build the shared method and dependency registry with T032. Prove one node change refreshes only affected packages and tests, blocks stale grants and supports rollback.
+- [X] T071 [Owner: storage] Implement snapshot intake and per-original publication with T035. Test duplicate names, partial uploads, corrupt readback and restart without altering originals.
+- [X] T072 [Owner: workflow] After T070–T071, generate the full comparison matrix and expected files. Verify coordinate round trips, every eligible pair, explicit exclusions and budget holds on synthetic fixtures.
+- [X] T073 [Owner: review] After T072, implement image review and training export. Reject stale answers, identity claims from placement alone, split leakage and unauthorized records.
+- [X] T074 [Owner: runtime] Integrate one terminal request with T031–T037 and recovery. Prove replay, disconnect, uncertain submission, consent and expiry never duplicate jobs or release foreign sessions.
+- [ ] T075 [Owner: monitoring] With T074, demonstrate view-only HTTPS, event replay, cross-run denial, expiry and uninterrupted operation with no browser or failed viewer.
+- [X] T076 [Owner: independent verification] Exercise T070–T075 offline with fake CLI, storage, clocks and credential canaries. Record the four-arm benchmark separately under explicit live authorization. Require verified outputs, cost and release evidence before claiming hosted success.
+- [ ] T077 [Owner: privacy] Before publication, test rejection of synthetic account and secret canaries in tracked files, notebook metadata, archives and release bundles. Verify exported examples work without a real profile. Test a fresh checkout and two isolated user profiles with identical aliases. Reject cross-profile storage, session, viewer and grant access. Confirm T074 uses local rclone and remote Drive mount with no credential transfer.

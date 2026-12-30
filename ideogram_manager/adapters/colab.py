@@ -92,10 +92,11 @@ def _local(path):
 class Colab:
     """The worker supplies a fresh grant check and a trusted argv transport."""
 
-    def __init__(self, journal, *, invoke, authorize, clock=time.time, reserve=30):
+    def __init__(self, journal, *, invoke, authorize, clock=time.time, reserve=30, package_gate=None):
         if not 0 < reserve < math.inf:
             raise ValueError("Invalid recovery reserve")
         self.journal = journal
+        self.package_gate = package_gate
         self.invoke = invoke
         self.authorize = authorize
         self.clock = clock
@@ -110,6 +111,7 @@ class Colab:
                        ON colab_sessions(run_id) WHERE state!='released'""")
 
     def _call(self, *args, until=None):
+        self.journal.check_profile()
         timeout = 20 if until is None else until - self.clock()
         _require(timeout > 0, "Deadline reached")
         try:
@@ -256,10 +258,18 @@ class Colab:
         _require(verify() is True, "Drive probe failed")
         self._mark(attempt_id, "active")
 
+    def _package_session(self, attempt_id, command):
+        row, _until = self._owned(attempt_id)
+        _require(row["state"] == "active")
+        _require(self.authorize(row["run_id"], attempt_id, command) is True)
+        return row
+
     def upload(self, attempt_id, local, remote):
         source = _local(local)
         _require(source.is_file())
-        self._action(attempt_id, "upload", str(source), _remote(remote))
+        _require(self.package_gate is not None, "Package approval required")
+        with self.package_gate.checked(self._package_session(attempt_id, "upload"), source, _remote(remote)) as copy:
+            self._action(attempt_id, "upload", str(copy), _remote(remote))
 
     def execute(self, attempt_id, runner, *, silence=30):
         source = _local(runner)
@@ -269,7 +279,9 @@ class Colab:
             and type(silence) is int
             and silence > 0
         )
-        self._action(attempt_id, "exec", "-f", str(source), "--timeout", str(silence))
+        _require(self.package_gate is not None, "Package approval required")
+        with self.package_gate.checked(self._package_session(attempt_id, "exec"), source, "/content/" + source.name) as copy:
+            self._action(attempt_id, "exec", "-f", str(copy), "--timeout", str(silence))
 
     def logs(self, attempt_id, dest):
         path = _local(dest)

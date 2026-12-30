@@ -44,6 +44,23 @@ class RunProfile(BaseModel):
         return value
 
 
+def bind_private_identity(profile: RunProfile, *, profile_id: str, destination_id: str) -> dict:
+    """Return a run-safe profile identity without putting account data in the profile."""
+    from .privacy import PrivacyProfile
+
+    binding = PrivacyProfile(
+        profile_id=profile_id,
+        destination_id=destination_id,
+        rclone_remote_alias="local",
+        config_revision=0,
+    )
+    return {
+        "profile": profile.model_dump(mode="json"),
+        "profile_id": binding.profile_id,
+        "destination_id": binding.destination_id,
+    }
+
+
 def _validate_keys(value):
     if isinstance(value, dict):
         for key, item in value.items():
@@ -145,3 +162,69 @@ class RunSnapshot(BaseModel):
                 "budget_seconds": self.budget_seconds,
             }
         )
+
+
+def private_binding(root):
+    """Read the host-only binding. Absence is valid only for offline operations."""
+    import os
+    import stat
+
+    from .privacy import PrivacyProfile
+    from .storage import private_root
+
+    path = private_root(root) / "privacy-profile.json"
+
+    def unique(items):
+        if len(dict(items)) != len(items):
+            raise ValueError
+        return dict(items)
+
+    try:
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return None
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077
+                    or info.st_uid != os.getuid() or info.st_size > 16384):
+                raise ValueError
+            data = json.loads(stream.read(), object_pairs_hook=unique)
+        if set(data) != {"binding", "drive_root"}:
+            raise ValueError
+        binding = PrivacyProfile.model_validate(data["binding"])
+        remote = data["drive_root"]
+        from .adapters.rclone import relative
+        alias, _, folder = remote.partition(":")
+        relative(folder)
+        if alias != binding.rclone_remote_alias:
+            raise ValueError
+        return binding, remote
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+        raise PermissionError("profile unavailable") from None
+
+
+def require_binding(root, expected, *, destination=None):
+    from .privacy import PrivacyProfile
+
+    current = private_binding(root)
+    try:
+        binding = PrivacyProfile.model_validate(expected)
+    except ValueError:
+        raise PermissionError("profile unavailable") from None
+    if not current or current[0] != binding or (
+        destination is not None and destination != current[1]
+    ):
+        raise PermissionError("profile unavailable")
+    return binding
+
+
+def pin_workspace(db, root, identity):
+    """Prevent a changed or removed host profile inheriting existing evidence."""
+    if private_binding(root) != identity:
+        raise PermissionError("profile unavailable")
+    fingerprint = digest([identity[0].model_dump(), identity[1]]) if identity else "offline"
+    db.execute("CREATE TABLE IF NOT EXISTS workspace_identity (id INTEGER PRIMARY KEY, fingerprint TEXT)")
+    db.execute("INSERT OR IGNORE INTO workspace_identity VALUES(1,?)", (fingerprint,))
+    if db.execute("SELECT fingerprint FROM workspace_identity WHERE id=1").fetchone()[0] != fingerprint:
+        raise PermissionError("profile unavailable")

@@ -19,3 +19,13 @@ Thumbs.db
 .ipynb_checkpoints/
 /runs/
 *.sqlite*
+
+# Private deployment files
+rclone.conf
+credentials.json
+client_secret*.json
+token.json
+*.pem
+*.key
+/private/
+/.local/

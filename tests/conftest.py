@@ -2,6 +2,7 @@
 
 import inspect
 import os
+from hashlib import sha256
 
 import pytest
 
@@ -35,6 +36,12 @@ def private_root(tmp_path):
 @pytest.fixture
 def synthetic_credentials():
     return {"HF_TOKEN": "fixture-hf-only", "CIVITAI_API_KEY": "fixture-civitai-only"}
+
+
+@pytest.fixture
+def privacy_canary():
+    """Stable synthetic marker that must never appear in a privacy report."""
+    return "fixture-privacy-" + sha256(b"offline-privacy-canary").hexdigest()[:24]
 
 
 def _install_guards(patch=setattr):

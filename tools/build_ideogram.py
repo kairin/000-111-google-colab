@@ -89,11 +89,13 @@ try:
 except ModuleNotFoundError:
     ON_COLAB = False
 STAGE_OK = {}
-_SECRET = re.compile(r"(hf_[A-Za-z0-9]{8,}|ghp_[A-Za-z0-9]{8,}|sk-[A-Za-z0-9]{8,}|[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9.-]+|Bearer\\s+\\S+|[?&](?:token|key|sig|signature)=[^&\\s]+)")
+_REDACTION_PATTERN = re.compile(
+    r"(hf_[A-Za-z0-9]{8,}|ghp_[A-Za-z0-9]{8,}|sk-[A-Za-z0-9]{8,}|[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9.-]+|Bearer\\s+\\S+|"
+    r"[?&](?:token|key|sig|signature)=[^&\\s]+)")
 
 
 def redact(text):
-    return _SECRET.sub("[REDACTED]", str(text))
+    return _REDACTION_PATTERN.sub("[REDACTED]", str(text))
 
 
 WORK = Path(os.environ["IDEOGRAM_SCRATCH"]) if "IDEOGRAM_SCRATCH" in os.environ else Path(tempfile.mkdtemp(prefix=f"ideogram-{run_id}-"))
@@ -128,7 +130,8 @@ code("ch0-1-ver", '''
 # 0.2 Verify: log is readable and redaction works.
 STAGE_OK["0"] = False
 assert LOG.exists() and LOG.read_text().strip(), "log not written"
-assert "hf_ABCDEFGH12345" not in redact("x hf_ABCDEFGH12345 y")
+canary = "hf_" + "X" * 16
+assert redact(f"x {canary} y") == "x [REDACTED] y"
 STAGE_OK["0"] = True
 event("0", "verified")
 print("chapter 0 ok")

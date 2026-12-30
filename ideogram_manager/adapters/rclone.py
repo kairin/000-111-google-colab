@@ -23,16 +23,27 @@ def relative(name):
 
 
 class Rclone:
-    def __init__(self, root):
+    def __init__(self, root, *, workspace=None, binding=None):
+        self.workspace = workspace
+        self.binding = binding
         remote, _, folder = root.partition(":")
         if not re.fullmatch(r"[A-Za-z0-9][\w.-]*", remote):
             raise ValueError("invalid rclone alias")
         self.root = remote + ":" + relative(folder)
 
+    def _authorize(self):
+        if self.workspace is not None:
+            from ..profiles import require_binding
+            require_binding(self.workspace, self.binding, destination=self.root)
+
     def _run(self, *args):
-        result = subprocess.run(
-            ["rclone", *args], check=False, capture_output=True, text=True, timeout=3600
-        )
+        self._authorize()
+        try:
+            result = subprocess.run(
+                ["rclone", *args], check=False, capture_output=True, text=True, timeout=3600
+            )
+        except subprocess.TimeoutExpired:
+            raise TimeoutError("Drive operation timed out") from None
         if result.returncode in (3, 4) and args[0] == "lsjson":
             return "null"
         if result.returncode:
@@ -41,7 +52,7 @@ class Rclone:
 
     def check_space(self, size):
         usage = json.loads(self._run("about", self.root, "--json"))
-        if usage.get("free", -1) < size:
+        if type(usage.get("free")) is not int or usage["free"] < size:
             raise OSError("insufficient or unknown Drive capacity")
 
     def inspect(self, path):
@@ -51,17 +62,18 @@ class Rclone:
             return None
         if info.get("IsDir") or not info.get("ID"):
             raise ValueError("Drive object identity unavailable")
-        sha = info.get("Hashes", {}).get("sha256")
-        if not sha:
-            result = self._run("hashsum", "sha256", "--download", target).splitlines()
-            if len(result) != 1 or not result[0].split():
-                raise OSError("missing or ambiguous readback")
-            sha = result[0].split()[0]
-        if not re.fullmatch("[0-9a-f]{64}", sha):
+        reported = info.get("Hashes", {}).get("sha256")
+        result = self._run("hashsum", "sha256", "--download", target).splitlines()
+        if len(result) != 1 or not result[0].split():
+            raise OSError("missing or ambiguous readback")
+        sha = result[0].split()[0]
+        if (not re.fullmatch("[0-9a-f]{64}", sha) or
+                (reported and reported != sha) or type(info.get("Size")) is not int or info["Size"] < 0):
             raise OSError("invalid SHA-256 readback")
         return {"id": info["ID"], "size": info["Size"], "sha256": sha}
 
     def write(self, path, source, size):
+        self._authorize()
         cmd = ["rclone", "rcat", self.root + "/" + relative(path), "--size", str(size)]
         with subprocess.Popen(
             cmd,
@@ -97,9 +109,11 @@ class Rclone:
                         raise OSError("oversized source")
                 if proc.wait(timeout=300):
                     raise OSError("Drive transfer failed")
-            except BaseException:
+            except BaseException as exc:
                 if proc.poll() is None:
                     proc.kill()
+                if isinstance(exc, subprocess.TimeoutExpired):
+                    raise TimeoutError("Drive upload timed out") from None
                 raise
 
     def _move_new(self, src, dst):
