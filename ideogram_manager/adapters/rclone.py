@@ -38,9 +38,12 @@ class Rclone:
 
     def _run(self, *args):
         self._authorize()
-        result = subprocess.run(
-            ["rclone", *args], check=False, capture_output=True, text=True, timeout=3600
-        )
+        try:
+            result = subprocess.run(
+                ["rclone", *args], check=False, capture_output=True, text=True, timeout=3600
+            )
+        except subprocess.TimeoutExpired:
+            raise TimeoutError("Drive operation timed out") from None
         if result.returncode in (3, 4) and args[0] == "lsjson":
             return "null"
         if result.returncode:
@@ -106,9 +109,11 @@ class Rclone:
                         raise OSError("oversized source")
                 if proc.wait(timeout=300):
                     raise OSError("Drive transfer failed")
-            except BaseException:
+            except BaseException as exc:
                 if proc.poll() is None:
                     proc.kill()
+                if isinstance(exc, subprocess.TimeoutExpired):
+                    raise TimeoutError("Drive upload timed out") from None
                 raise
 
     def _move_new(self, src, dst):

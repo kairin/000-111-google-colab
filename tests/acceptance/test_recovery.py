@@ -177,3 +177,30 @@ def test_manager_reports_pending_without_allocation(private_root):
         ]
         assert not Worker(journal, {}, recovery=queue).run_once()
         assert client.get(path, headers=headers).json()["action"] == "review"
+
+
+def test_rclone_timeout_keeps_recovery_pending_with_backoff(private_root, monkeypatch):
+    import subprocess
+
+    from ideogram_manager.adapters.rclone import Rclone
+
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", timeout)
+    journal = Journal(private_root / "state.db")
+    recovery = Recovery(journal, Rclone("test:private"), clock=lambda: 10)
+    payload = b"recoverable"
+    digest = sha(payload)
+    (recovery.root / digest).write_bytes(payload)
+    with journal.transaction() as db:
+        db.execute(
+            "INSERT INTO recovery (run, attempt, destination, digest, size, state, due) "
+            "VALUES (?, ?, ?, ?, ?, 'pending', 0)",
+            ("run", "attempt", "Results/run/attempt/image.png", digest, len(payload)),
+        )
+
+    recovery.retry()
+    with journal.transaction(write=False) as db:
+        row = db.execute("SELECT state, retries, due FROM recovery").fetchone()
+    assert tuple(row) == ("pending", 1, 11)
